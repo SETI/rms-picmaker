@@ -254,7 +254,7 @@ def test_waiver_and_mef_layouts_are_read_identically(detectors: list[int],
     assert data_f.default_tint == data_m.default_tint
 
 
-# --- data quality masks (--hst-dq) ----------------------------------------------------
+# --- data quality masks (--dq-dir) ----------------------------------------------------
 
 def _raw_dq_mask() -> np.ndarray:
     """The bundled _c1f data quality cube as a boolean "nonzero" mask."""
@@ -274,14 +274,19 @@ def _raw_dq_mask() -> np.ndarray:
 ])
 def test_dq_path_maps_science_to_quality_names(name: str, dq_name: str | None) -> None:
     """Each science file type maps to its data quality file, in the same directory by
-    default or in the ``hst_dq`` directory; other files have no counterpart."""
-    from picmaker.instruments._hst_support import get_dq_path
+    default or in each ``dq_dir`` directory in order; other files have no counterpart."""
+    from picmaker.instruments._hst_support import get_dq_paths
 
     if dq_name is None:
-        assert get_dq_path(Path('data') / name) is None
+        assert get_dq_paths(Path('data') / name) == []
+        assert get_dq_paths(Path('data') / name, ['a', 'b']) == []
         return
-    assert get_dq_path(Path('data') / name) == Path('data') / dq_name
-    assert get_dq_path(Path('data') / name, 'dq') == Path('dq') / dq_name
+    assert get_dq_paths(Path('data') / name) == [Path('data') / dq_name]
+    assert get_dq_paths(Path('data') / name, []) == [Path('data') / dq_name]
+    assert get_dq_paths(Path('data') / name, 'dq') == [Path('dq') / dq_name]
+    assert get_dq_paths(Path('data') / name, Path('dq')) == [Path('dq') / dq_name]
+    assert get_dq_paths(Path('data') / name, ['b', Path('a')]) == [
+        Path('b') / dq_name, Path('a') / dq_name]
 
 
 def test_dq_mask_loaded_from_same_directory_by_default() -> None:
@@ -295,22 +300,27 @@ def test_dq_mask_loaded_from_same_directory_by_default() -> None:
     data = read_image_array(SCIENCE, obj=2)
     np.testing.assert_array_equal(data.hmask, _raw_dq_mask()[2])
 
+    # With ignore_dq, the data quality file is not read at all
+    data = read_image_array(SCIENCE, mosaic=True, ignore_dq=True)
+    assert data.hmask is None
+    assert data.imask is None
+
 
 def test_dq_file_itself_and_missing_dq_have_no_mask(tmp_path: Path) -> None:
     """A data quality file gets no mask of its own, and a science file whose data
-    quality file is not in the ``hst_dq`` directory reads without masks."""
+    quality file is not in the ``dq_dir`` directory reads without masks."""
     data = read_image_array(QUALITY)
     assert data.hmask is None
     assert data.imask is None
 
-    data = read_image_array(SCIENCE, hst_dq=str(tmp_path))
+    data = read_image_array(SCIENCE, dq_dir=str(tmp_path))
     assert data.hmask is None
     assert data.imask is None
 
 
 def test_dq_mask_from_separate_directory_mef_partial_mosaic(tmp_path: Path) -> None:
     """A _c0m file with only detectors 2 and 4 reads its _c1m mask from the
-    ``hst_dq`` directory; mosaic placement puts the mask planes with the data."""
+    ``dq_dir`` directory; mosaic placement puts the mask planes with the data."""
     data_dir = tmp_path / 'c0m'
     dq_dir = tmp_path / 'c1m'
     data_dir.mkdir()
@@ -323,15 +333,68 @@ def test_dq_mask_from_separate_directory_mef_partial_mosaic(tmp_path: Path) -> N
     dq[1][3, 3] = 258
     _synth_wfpc2_mef(dq, [2, 4]).writeto(dq_dir / 'u_c1m.fits')
 
-    data = read_image_array(data_dir / 'u_c0m.fits', mosaic=True, hst_dq=str(dq_dir))
+    data = read_image_array(data_dir / 'u_c0m.fits', mosaic=True, dq_dir=str(dq_dir))
     expected = np.zeros((4, 4, 4), dtype=bool)
     expected[1, 0, 0] = True        # detector 2 -> plane 1
     expected[3, 3, 3] = True        # detector 4 -> plane 3
     np.testing.assert_array_equal(data.hmask, expected)
     np.testing.assert_array_equal(data.imask, expected)
 
-    data = read_image_array(data_dir / 'u_c0m.fits', obj=1, hst_dq=str(dq_dir))
+    data = read_image_array(data_dir / 'u_c0m.fits', obj=1, dq_dir=str(dq_dir))
     np.testing.assert_array_equal(data.imask, expected[3])
+
+
+def test_dq_mask_from_several_dq_dirs(tmp_path: Path) -> None:
+    """With several ``dq_dir`` directories, each science file uses the first directory
+    that holds its data quality file, as in an archive bundle that keeps each data
+    quality type in its own directory."""
+    data_dir = tmp_path / 'data'
+    c1m_dir = tmp_path / 'c1m'
+    q0m_dir = tmp_path / 'q0m'
+    empty_dir = tmp_path / 'empty'
+    for d in (data_dir, c1m_dir, q0m_dir, empty_dir):
+        d.mkdir()
+
+    _synth_wfpc2_mef([np.ones((4, 4))], [1]).writeto(data_dir / 'u_c0m.fits')
+    _synth_wfpc2_mef([np.ones((4, 4))], [1]).writeto(data_dir / 'u_d0m.fits')
+    c1m = np.zeros((4, 4), dtype='int16')
+    c1m[0, 0] = 2
+    q0m = np.zeros((4, 4), dtype='int16')
+    q0m[3, 3] = 4
+    _synth_wfpc2_mef([c1m], [1]).writeto(c1m_dir / 'u_c1m.fits')
+    _synth_wfpc2_mef([q0m], [1]).writeto(q0m_dir / 'u_q0m.fits')
+
+    dq_dir = [str(empty_dir), str(c1m_dir), str(q0m_dir)]
+    data = read_image_array(data_dir / 'u_c0m.fits', dq_dir=dq_dir)
+    np.testing.assert_array_equal(data.hmask, c1m != 0)
+    data = read_image_array(data_dir / 'u_d0m.fits', dq_dir=dq_dir)
+    np.testing.assert_array_equal(data.hmask, q0m != 0)
+
+    # The first directory holding the file wins
+    other = np.zeros((4, 4), dtype='int16')
+    other[1, 1] = 8
+    _synth_wfpc2_mef([other], [1]).writeto(q0m_dir / 'u_c1m.fits')
+    data = read_image_array(data_dir / 'u_c0m.fits', dq_dir=dq_dir)
+    np.testing.assert_array_equal(data.hmask, c1m != 0)
+    data = read_image_array(data_dir / 'u_c0m.fits', dq_dir=dq_dir[::-1])
+    np.testing.assert_array_equal(data.hmask, other != 0)
+
+    # Found in none of them: no masks
+    data = read_image_array(data_dir / 'u_c0m.fits', dq_dir=[str(empty_dir)])
+    assert data.hmask is None
+    assert data.imask is None
+
+
+def test_dq_dir_option_accepts_one_or_several_directories() -> None:
+    """``--dq-dir`` is repeatable; a single directory given as the ``dq_dir`` keyword
+    is shorthand for a list of one."""
+    args = get_parser().parse_args([str(SCIENCE), '--dq-dir', 'a', '--dq-dir', 'b'])
+    assert args.dq_dir == ['a', 'b']
+    assert validate_options({'dq_dir': 'a'})['dq_dir'] == ['a']
+    assert validate_options({'dq_dir': ['a', 'b']})['dq_dir'] == ['a', 'b']
+    assert validate_options({})['dq_dir'] is None
+    with pytest.raises(TypeError):
+        validate_options({'dq_dir': ['a', 3]})
 
 
 def test_dq_mask_shape_mismatch_raises(tmp_path: Path) -> None:
@@ -342,25 +405,28 @@ def test_dq_mask_shape_mismatch_raises(tmp_path: Path) -> None:
         read_image_array(tmp_path / 'u_c0m.fits')
 
 
-def test_hst_dq_cli_option(tmp_path: Path) -> None:
-    """``--hst-dq`` is parsed into ``hst_dq``, and flagged pixels are drawn in the
+def test_dq_dir_cli_option(tmp_path: Path) -> None:
+    """``--dq-dir`` is parsed into ``dq_dir``, and flagged pixels are drawn in the
     ``--invalid`` color."""
-    args = get_parser().parse_args([str(SCIENCE), '--hst-dq', 'some/dir'])
-    assert args.hst_dq == 'some/dir'
+    args = get_parser().parse_args([str(SCIENCE), '--dq-dir', 'some/dir'])
+    assert args.dq_dir == ['some/dir']
 
     def _red_fraction(*extra: str) -> float:
         options = vars(get_parser().parse_args([
             str(SCIENCE), '--directory', str(tmp_path), '--invalid', 'red',
-            '--extension', 'png', '--hst-dq', str(DATA_DIR), *extra,
+            '--extension', 'png', '--dq-dir', str(DATA_DIR), *extra,
         ]))
         picmaker(**options)
         with Image.open(tmp_path / 'u2tf0504t_c0f.png') as img:
             pixels = np.asarray(img.convert('RGB')).reshape(-1, 3)
         return float(np.all(pixels == (255, 0, 0), axis=1).mean())
 
-    # Flagged pixels are drawn in the --invalid color only with --desnow
-    assert _red_fraction('--desnow') == pytest.approx(_raw_dq_mask()[0].mean(), abs=0.01)
+    # Flagged pixels are drawn in the --invalid color only with --hide-dq
+    assert _red_fraction('--hide-dq') == pytest.approx(_raw_dq_mask()[0].mean(), abs=0.01)
     assert _red_fraction() == 0.0
+
+    # --ignore-dq overrides --hide-dq
+    assert _red_fraction('--hide-dq', '--ignore-dq') == 0.0
 
 
 @pytest.mark.parametrize(('name', 'dq_name'), [
@@ -373,14 +439,14 @@ def test_hst_dq_cli_option(tmp_path: Path) -> None:
 def test_dq_path_custom_codes(name: str, dq_name: str | None) -> None:
     """A custom ``dq_codes`` mapping (FOC's) maps only the listed science file types;
     other codes have no data quality file."""
-    from picmaker.instruments._hst_support import get_dq_path
+    from picmaker.instruments._hst_support import get_dq_paths
 
-    expected = None if dq_name is None else Path('data') / dq_name
-    assert get_dq_path(Path('data') / name, dq_codes={'d0': 'q0'}) == expected
+    expected = [] if dq_name is None else [Path('data') / dq_name]
+    assert get_dq_paths(Path('data') / name, dq_codes={'d0': 'q0'}) == expected
 
 
-def test_dq_pixels_are_excluded_from_the_stretch_without_desnow(tmp_path: Path) -> None:
-    """Without --desnow, flagged pixels are drawn normally but still excluded from the
+def test_dq_pixels_are_excluded_from_the_stretch_without_hide_dq(tmp_path: Path) -> None:
+    """Without --hide-dq, flagged pixels are drawn normally but still excluded from the
     stretch: the limits match those of the unflagged pixels alone."""
     from picmaker.picmaker import picmaker1
 
@@ -391,3 +457,21 @@ def test_dq_pixels_are_excluded_from_the_stretch_without_desnow(tmp_path: Path) 
 
     good = _raw_cube(SCIENCE)[0][~_raw_dq_mask()[0]]
     assert limits == (pytest.approx(float(good.min())), pytest.approx(float(good.max())))
+
+
+def test_ignore_dq_includes_flagged_pixels_in_the_stretch() -> None:
+    """With --ignore-dq, the data quality mask is ignored: the stretch limits come
+    from every pixel, flagged or not."""
+    from picmaker.picmaker import picmaker1
+
+    options = vars(get_parser().parse_args([str(SCIENCE), '--ignore-dq']))
+    assert options['ignore_dq'] is True
+    options = validate_options(options)
+    deconflict_options(options)
+    (_, limits) = picmaker1(SCIENCE, '', options, return_limits=True)
+
+    every = _raw_cube(SCIENCE)[0]
+    good = every[~_raw_dq_mask()[0]]
+    assert (every.min(), every.max()) != (good.min(), good.max())
+    expected = (float(every.min()), float(every.max()))
+    assert limits == (pytest.approx(expected[0]), pytest.approx(expected[1]))

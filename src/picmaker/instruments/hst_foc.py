@@ -32,8 +32,8 @@ class HST_FOC(ImageData):
     """HST FOC detector and reader."""
 
     @staticmethod
-    def detect_in_fits(hdulist, filepath, retint=None, hst_dq=None, logger=None,
-                       **kwargs):
+    def detect_in_fits(hdulist, filepath, retint=None, dq_dir=None, ignore_dq=False,
+                       logger=None, **kwargs):
         """Extract HST FOC data from an open HDUList.
 
         Parameters:
@@ -41,11 +41,14 @@ class HST_FOC(ImageData):
             filepath (str or Path): The path to this FITS file.
             retint (float, optional): Factor by which to scale wavelengths for purposes of
                 tinting.
-            hst_dq (str or Path, optional): Directory containing the "_q0f" or "_q0m"
-                data quality file that goes with a raw "_d0f" or "_d0m" file. If None,
+            dq_dir (str, Path, or list[str or Path], optional): Directory, or
+                directories searched in order, containing the "_q0f" or "_q0m" data
+                quality file that goes with a raw "_d0f" or "_d0m" file. If None,
                 the directory of this file is used. If the data quality file is found,
                 every pixel with a nonzero data quality value is set in both `hmask` and
                 `imask`. Calibrated FOC images are never masked.
+            ignore_dq (bool, optional): True to skip reading the data quality file, so
+                `hmask` and `imask` are None.
             logger (Logger or PdsLogger, optional): Logger for reporting whether a data
                 quality file was used.
             **kwargs: Additional input options, ignored here.
@@ -76,8 +79,9 @@ class HST_FOC(ImageData):
         # cube of planes; FOC has a single detector, so use the first plane
         (array, _) = get_detector_cube(hdulist, filepath)
 
-        # Load the data quality mask (_q0f/_q0m) of a raw file, if present
-        dq_mask = get_dq_mask(filepath, array.shape, hst_dq, logger, dq_codes=_DQ_CODES)
+        # Unless ignored, load the data quality mask (_q0f/_q0m) of a raw file, if present
+        dq_mask = (None if ignore_dq else
+                   get_dq_mask(filepath, array.shape, dq_dir, logger, dq_codes=_DQ_CODES))
 
         array = array[0]
         if dq_mask is None:

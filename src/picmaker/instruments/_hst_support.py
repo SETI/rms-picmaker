@@ -102,21 +102,24 @@ def place_by_detector(cube, detectors):
     return result
 
 
-def get_dq_path(filepath, hst_dq=None, dq_codes=None):
-    """The path to the data quality file that goes with an older HST science file.
+def get_dq_paths(filepath, dq_dir=None, dq_codes=None):
+    """The candidate paths to the data quality file that goes with an older HST
+    science file.
 
     Parameters:
         filepath (str or Path): Path to a science file, e.g., "_c0f" or "_d0m".
-        hst_dq (str or Path, optional): Directory of the data quality file; None for
-            the directory of `filepath`.
+        dq_dir (str, Path, or list[str or Path], optional): Directory, or directories
+            in search order, of the data quality file; None or empty for the directory
+            of `filepath`.
         dq_codes (dict[str, str], optional): Maps the suffix code of each science file
             type that has a data quality file (e.g., "c0" for "_c0f" or "_c0m") to the
             code of that data quality file (e.g., "c1"). The "f" or "m" layout letter is
             kept. Default is `WFPC_DQ_CODES`, for WF/PC and WFPC2.
 
     Returns:
-        Path or None: The data quality file path, preserving the case of the original
-        name; None if `filepath` is not one of the science file types in `dq_codes`.
+        list[Path]: The data quality file path in each directory, in search order,
+        preserving the case of the original name; empty if `filepath` is not one of the
+        science file types in `dq_codes`.
     """
 
     dq_codes = WFPC_DQ_CODES if dq_codes is None else dq_codes
@@ -124,44 +127,48 @@ def get_dq_path(filepath, hst_dq=None, dq_codes=None):
     filepath = pathlib.Path(filepath)
     match = _DATA_FILENAME.fullmatch(filepath.name)
     if not match:
-        return None
+        return []
 
     (head, code, layout, tail) = match.groups()
     dq_code = dq_codes.get(code.lower())
     if dq_code is None:
-        return None
+        return []
     if code.isupper():
         dq_code = dq_code.upper()
 
-    directory = pathlib.Path(hst_dq) if hst_dq else filepath.parent
-    return directory / f'{head}_{dq_code}{layout}{tail}'
+    if isinstance(dq_dir, (str, pathlib.Path)):
+        dq_dir = [dq_dir]
+    directories = [pathlib.Path(d) for d in dq_dir] if dq_dir else [filepath.parent]
+    return [d / f'{head}_{dq_code}{layout}{tail}' for d in directories]
 
 
-def get_dq_mask(filepath, shape, hst_dq=None, logger=None, dq_codes=None):
+def get_dq_mask(filepath, shape, dq_dir=None, logger=None, dq_codes=None):
     """Read the data quality file for an older HST science file as a boolean mask.
 
     Parameters:
         filepath (str or Path): Path to the science file.
         shape (tuple[int, int, int]): Shape of the science file's detector cube.
-        hst_dq (str or Path, optional): Directory of the data quality file; None for
-            the directory of `filepath`.
+        dq_dir (str, Path, or list[str or Path], optional): Directory, or directories
+            in search order, of the data quality file; None or empty for the directory
+            of `filepath`. The first directory that holds the file is used.
         logger (Logger or PdsLogger, optional): Logger for debug messages.
         dq_codes (dict[str, str], optional): The science file types that have data
-            quality files, and the suffix codes of those files; see :func:`get_dq_path`.
+            quality files, and the suffix codes of those files; see :func:`get_dq_paths`.
 
     Returns:
         array[bool] or None: A detector cube that is True wherever the data quality value
         is nonzero; None if `filepath` has no data quality counterpart or the file is not
-        found.
+        found in any directory.
 
     Raises:
         ValueError: If the data quality cube does not match the science cube's shape.
     """
 
-    dq_path = get_dq_path(filepath, hst_dq, dq_codes)
-    if dq_path is None or not dq_path.is_file():
-        if dq_path is not None:
-            logger and logger.debug('Data quality file not found', dq_path)
+    dq_paths = get_dq_paths(filepath, dq_dir, dq_codes)
+    dq_path = next((p for p in dq_paths if p.is_file()), None)
+    if dq_path is None:
+        for path in dq_paths:
+            logger and logger.debug('Data quality file not found', path)
         return None
 
     with pyfits.open(dq_path) as dq_hdulist:
@@ -260,7 +267,7 @@ def split_mask(mask):
 
 
 __all__ = ['WFPC_DQ_CODES', 'get_chip_dq_mask', 'get_detector_cube', 'get_dq_mask',
-           'get_dq_path', 'get_hst_filter_digits', 'get_sci_dq_mask', 'is_science_hdu',
+           'get_dq_paths', 'get_hst_filter_digits', 'get_sci_dq_mask', 'is_science_hdu',
            'place_by_detector', 'split_mask']
 
 ##########################################################################################

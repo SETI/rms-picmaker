@@ -55,7 +55,7 @@ keyword-only:
   ``--colormap``.
 * ``hmask``, ``imask`` — ``None`` or boolean arrays with the same shape as
   ``array``. Pixels set in ``hmask`` are excluded from the stretch; pixels set
-  in ``imask`` are drawn in the ``--invalid`` color, but only with ``--desnow``
+  in ``imask`` are drawn in the ``--invalid`` color, but only with ``--hide-dq``
   (otherwise ``slice_array`` discards ``imask``). Most instruments omit
   both, leaving them ``None``. HST FOC, WF/PC, and WFPC2 fill both from a
   separate data quality file; HST ACS, COS, NICMOS, STIS, and WFC3 fill both

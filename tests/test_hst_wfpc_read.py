@@ -238,7 +238,7 @@ def test_waiver_and_mef_layouts_are_read_identically(detectors: list[int],
     assert data_f.default_tint == data_m.default_tint
 
 
-# --- data quality masks (--hst-dq) ----------------------------------------------------
+# --- data quality masks (--dq-dir) ----------------------------------------------------
 
 def _write_dq_beside_copy(directory: Path,
                           dq_directory: Path | None = None) -> np.ndarray:
@@ -273,8 +273,8 @@ def test_dq_mask_loaded_from_same_directory(tmp_path: Path) -> None:
     np.testing.assert_array_equal(data.imask, expected[3])
 
 
-def test_dq_mask_from_hst_dq_directory(tmp_path: Path) -> None:
-    """With ``hst_dq``, the data quality file is read from that directory instead."""
+def test_dq_mask_from_dq_dir(tmp_path: Path) -> None:
+    """With ``dq_dir``, the data quality file is read from that directory instead."""
     data_dir = tmp_path / 'c0f'
     dq_dir = tmp_path / 'c1f'
     data_dir.mkdir()
@@ -285,8 +285,12 @@ def test_dq_mask_from_hst_dq_directory(tmp_path: Path) -> None:
     assert data.hmask is None
     assert data.imask is None
 
-    data = read_image_array(data_dir / MOSAIC.name, hst_dq=str(dq_dir))
+    data = read_image_array(data_dir / MOSAIC.name, dq_dir=str(dq_dir))
     np.testing.assert_array_equal(data.hmask, expected[0])
+
+    data = read_image_array(data_dir / MOSAIC.name, dq_dir=str(dq_dir), ignore_dq=True)
+    assert data.hmask is None
+    assert data.imask is None
 
 
 def test_bundled_samples_have_no_dq_mask() -> None:

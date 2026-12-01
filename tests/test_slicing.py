@@ -182,7 +182,7 @@ def test_slice_array_ors_into_existing_masks() -> None:
     image_data = ImageData(arr, True, None, hmask=hmask, imask=imask)
 
     result = slice_array(image_data, lines=(1, 4), samples=(1, 4),
-                         mask_ranges=[(15.0, 15.0)], desnow=True)
+                         mask_ranges=[(15.0, 15.0)], hide_dq=True)
 
     invalid = np.zeros((3, 3), dtype=bool)
     invalid[2, 2] = True            # value 15 at original (3, 3)
@@ -216,7 +216,7 @@ def test_slice_array_existing_masks_collapse_on_band_coadd() -> None:
     arr = np.ones((2, 1, 3))
     imask = np.array([[[True, True, False]], [[True, False, False]]])
     result = slice_array(ImageData(arr, True, None, imask=imask), bands=(0, 2),
-                         desnow=True)
+                         hide_dq=True)
     np.testing.assert_array_equal(result.imask, [[True, False, False]])
     assert result.hmask is None
 
@@ -227,8 +227,8 @@ def test_slice_array_zero_size_still_raises() -> None:
         slice_array(ImageData(np.ones((4, 4)), True, None), lines=(2, 2))
 
 
-def test_slice_array_without_desnow_drops_the_input_imask() -> None:
-    """By default (``desnow`` False) the input ``imask`` is discarded, so ``imask`` holds
+def test_slice_array_without_hide_dq_drops_the_input_imask() -> None:
+    """By default (``hide_dq`` False) the input ``imask`` is discarded, so ``imask`` holds
     only the invalid pixels (here the ``mask_ranges`` value); ``hmask`` is kept."""
     arr = np.arange(9, dtype=float).reshape(3, 3)
     dq = np.zeros((3, 3), dtype=bool)
@@ -244,5 +244,28 @@ def test_slice_array_without_desnow_drops_the_input_imask() -> None:
     np.testing.assert_array_equal(result.hmask, dq)
     assert result.imask is None
 
-    result = slice_array(image_data, mask_ranges=[(8.0, 8.0)], desnow=True)
+    result = slice_array(image_data, mask_ranges=[(8.0, 8.0)], hide_dq=True)
     np.testing.assert_array_equal(result.imask, dq | invalid)
+
+
+@pytest.mark.parametrize('hide_dq', [False, True])
+def test_slice_array_ignore_dq_drops_both_input_masks(hide_dq: bool) -> None:
+    """With ``ignore_dq``, both input masks are discarded, even with ``hide_dq``, so
+    both hold only the invalid pixels; the input is not modified."""
+    arr = np.arange(9, dtype=float).reshape(3, 3)
+    dq = np.zeros((3, 3), dtype=bool)
+    dq[0, 0] = True
+    image_data = ImageData(arr, True, None, hmask=dq, imask=dq.copy())
+
+    result = slice_array(image_data, mask_ranges=[(8.0, 8.0)], hide_dq=hide_dq,
+                         ignore_dq=True)
+    invalid = arr == 8
+    np.testing.assert_array_equal(result.hmask, invalid)
+    np.testing.assert_array_equal(result.imask, invalid)
+
+    result = slice_array(image_data, hide_dq=hide_dq, ignore_dq=True)
+    assert result.hmask is None
+    assert result.imask is None
+
+    np.testing.assert_array_equal(image_data.hmask, dq)
+    np.testing.assert_array_equal(image_data.imask, dq)

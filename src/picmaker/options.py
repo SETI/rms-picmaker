@@ -80,12 +80,13 @@ def get_parser():
         help='Pds3Label parsing strictness for PDS3 .LBL inputs; default is '
              f'"{DEFAULT_PDS3_METHOD}".')
     _input_.add_argument(
-        '--hst-dq', type=str, metavar='DIRECTORY',
-        help='Directory containing the HST data quality files that go with WF/PC and '
-             'WFPC2 _c0f, _c0m, _d0f, or _d0m input files (_c1f, _c1m, _q0f, or _q0m), '
-             'or with FOC _d0f or _d0m files (_q0f or _q0m). Default is the directory '
-             'of each input file. If the data quality file is found, pixels with nonzero '
-             'data quality values are treated as invalid.')
+        '--dq-dir', type=str, action='append', metavar='DIRECTORY',
+        help='Directory containing data quality files, for cases where a data quality '
+             'mask is saved in a separate file from the image data. This is used by some '
+             'older HST data files. Repeat to search several directories, in order; the '
+             'first one holding the associated mask file is used. Default is to search '
+             'the directory containing the image file. If a data quality mask is found, '
+             'masked pixels are treated as invalid.')
 
     _preprocessing = parser.add_argument_group('Pre-processing options')
     _preprocessing.add_argument(
@@ -143,6 +144,10 @@ def get_parser():
         help='Diameter in pixels of a circular footprint for a median filter to apply to '
              'the image prior to calculating the limits and percentiles. This can be '
              'used to suppress noise spikes prior to determining the optimal scaling.')
+    _stretch.add_argument(
+        '--ignore-dq', action='store_true', default=None,
+        help='Ignore any data quality mask: flagged pixels are drawn normally and '
+             'included in the stretch. Overrides --hide-dq.')
 
     _enhancement = parser.add_argument_group('Enhancement options')
     _enhancement.add_argument(
@@ -164,10 +169,10 @@ def get_parser():
         '--invalid', dest='invalid_color', type=str, default=None,
         help='Color to use for invalid pixels and NaNs. Default is black.')
     _enhancement.add_argument(
-        '--desnow', action='store_true', default=None,
-        help='Also draw pixels flagged by an instrument\'s data quality mask (e.g., HST '
-             'DQ flags) in the --invalid color. Without this option, they are drawn '
-             'normally, although they are still excluded from the stretch.')
+        '--hide-dq', action='store_true', default=None,
+        help='Use the --invalid color for pixels flagged by the image\'s data quality '
+             'mask. Without this option, they are drawn normally, although they are '
+             'still excluded from the stretch.')
     _enhancement.add_argument(
         '-g', '--gamma', type=float,
         help='Gamma value to apply to the image. Values > 1 darken midtones; values < 1 '
@@ -316,7 +321,7 @@ _OPTION_DEFAULTS = [
     ('obj'              , None      , int, 1, None                          ),
     ('pointers'         , []        , list, 0, None     , str               ),
     ('pds3_method'      , DEFAULT_PDS3_METHOD, PDS3_METHODS                 ),
-    ('hst_dq'         , None      , str                                   ),
+    ('dq_dir'           , None      , list, 0, None     , str               ),
     # Control options
     ('zebra'            , False     , bool                                  ),
     # Slicing options
@@ -333,12 +338,13 @@ _OPTION_DEFAULTS = [
     ('trim'             , 0         , int, 0, None                          ),
     ('trim_zeros'       , False     , bool                                  ),
     ('footprint'        , 0         , int, 0, None                          ),
+    ('ignore_dq'        , False     , bool                                  ),
     # Enhancement options
     ('colormap'         , None      , list, 0, None     , 'color'           ),
     ('below_color'      , None      , 'color'                               ),
     ('above_color'      , None      , 'color'                               ),
     ('invalid_color'    , 'black'   , 'color'                               ),
-    ('desnow'           , False     , bool                                  ),
+    ('hide_dq'          , False     , bool                                  ),
     ('gamma'            , 1.        , float, 0, None                        ),
     ('tint'             , False     , bool                                  ),
     ('retint'           , 1.        , float, 0, None                        ),

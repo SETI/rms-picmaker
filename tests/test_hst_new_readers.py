@@ -208,7 +208,7 @@ def _write_foc_q0f(directory: Path) -> np.ndarray:
 
 
 def test_foc_d0f_reads_its_q0f_mask(tmp_path: Path) -> None:
-    """A _q0f beside the _d0f file is found by default; with ``hst_dq`` it is read
+    """A _q0f beside the _d0f file is found by default; with ``dq_dir`` it is read
     from that directory instead. Nonzero pixels are set in both masks."""
     shutil.copy(FOC, tmp_path / FOC.name)
     expected = _write_foc_q0f(tmp_path)
@@ -220,8 +220,12 @@ def test_foc_d0f_reads_its_q0f_mask(tmp_path: Path) -> None:
     dq_dir = tmp_path / 'q0f'
     dq_dir.mkdir()
     expected = _write_foc_q0f(dq_dir)
-    data = read_image_array(FOC, hst_dq=str(dq_dir))
+    data = read_image_array(FOC, dq_dir=str(dq_dir))
     np.testing.assert_array_equal(data.hmask, expected)
+
+    data = read_image_array(FOC, dq_dir=str(dq_dir), ignore_dq=True)
+    assert data.hmask is None
+    assert data.imask is None
 
 
 @pytest.mark.parametrize('code', ['c0f', 'c1f', 'c0m'])

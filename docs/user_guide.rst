@@ -122,8 +122,9 @@ are applied to each image in the following order:
    (:ref:`section 6 <supported-instruments>`), and
    ``--retint`` scales the inferred filter wavelength for some instruments.
 8. ``--above``, ``--below``, ``--invalid`` — apply the colors for above-limit,
-   below-limit, and invalid pixels. With ``--desnow``, pixels flagged by an
-   instrument's data quality mask are also drawn in the ``--invalid`` color.
+   below-limit, and invalid pixels. With ``--hide-dq``, pixels flagged by an
+   instrument's data quality mask are also drawn in the ``--invalid`` color;
+   ``--ignore-dq`` ignores that mask altogether.
 9. ``--up``, ``--down`` — set the vertical (line-number) direction.
 10. ``--rotate`` — flip or rotate the image.
 11. ``--filter`` — apply an optional image processing filter, followed by
@@ -209,7 +210,7 @@ Supported instruments:
   flagged.
 * **HST FOC** — FITS, either "waiver" (``_d0f`` etc.) or multi-extension (``_d0m``
   etc.). If the matching ``_q0f``/``_q0m`` data quality file for a raw ``_d0f``/``_d0m``
-  file is found, in the input file's directory or the directory given by ``--hst-dq``,
+  file is found, in the input file's directory or a directory given by ``--dq-dir``,
   every pixel with a nonzero data quality value is flagged. (FOC ``_c1f``
   files are calibrated science images, not data quality files.)
 * **HST NICMOS** — FITS. When the image comes from a ``SCI`` extension,
@@ -226,14 +227,18 @@ Supported instruments:
   multi-extension (``_c0m`` etc.). If the matching data quality file (``_c1f``/``_c1m``
   for ``_c0f``/``_c0m``; ``_q0f``/``_q0m`` for ``_d0f``/``_d0m``) is found, every pixel
   with a nonzero data quality value is flagged. It is looked for in the input file's
-  directory, or in the directory given by ``--hst-dq``.
+  directory, or in the directories given by ``--dq-dir``. Repeat ``--dq-dir`` to search
+  several directories in order, e.g., an archive bundle's ``data_wfpc2_c1m/`` and
+  ``data_wfpc2_q0m/``; the first one holding the file is used.
 * **Juno JunoCam** — PDS3, or a raw ``.IMG`` file recognized by its name.
 * **New Horizons LORRI** — PDS3 or FITS.
 * **New Horizons MVIC** — PDS3 or FITS.
 
 Pixels flagged by an instrument's data quality mask are always excluded from the
-stretch. By default they are otherwise drawn normally; add ``--desnow`` to draw them in
-the ``--invalid`` color instead.
+stretch. By default they are otherwise drawn normally; add ``--hide-dq`` to draw them in
+the ``--invalid`` color instead. Add ``--ignore-dq`` to ignore the data quality mask
+altogether, so flagged pixels are drawn normally and included in the stretch, as if the
+instrument had no mask; it overrides ``--hide-dq``.
 
 The per-instrument subsections below add the detail that only applies
 under ``--tint`` — which filter maps to which color. Instruments with a

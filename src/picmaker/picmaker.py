@@ -65,6 +65,10 @@ def picmaker(*, logger=None, _shift_origins=False, **options):
             order.
         pds3_method (str, optional): Strictness for the PDS3 label reader. Options are
             "fast", "strict", "loose", or "compound". Default is "fast".
+        dq_dir (str or list[str], optional): Directory, or directories searched in
+            order, containing the separate data quality files used by some older HST
+            instruments (FOC, WF/PC, WFPC2). Default is the directory of each input
+            file.
         zebra (bool, optional): Interpolate across zero-valued "zebra stripes" at the
             start and end of each line. Default is False.
         band (int, optional): Index of a single band to display in an image with multiple
@@ -113,9 +117,12 @@ def picmaker(*, logger=None, _shift_origins=False, **options):
             `colormap`.
         invalid_color (str or tuple[int,int,int], optional): Color to use for invalid
             pixels and NaNs. the default value is "black".
-        desnow (bool, optional): True to also draw pixels flagged by an instrument's data
-            quality mask (the ImageData `imask`) in `invalid_color`. Default is False, in
-            which case they are drawn normally but still excluded from the stretch.
+        hide_dq (bool, optional): True to also draw pixels flagged by an image's data
+            quality mask in `invalid_color`. Default is False, in which case they are
+            drawn normally but still excluded from the stretch.
+        ignore_dq (bool, optional): True to ignore an image's data quality mask entirely,
+            so flagged pixels are drawn normally and included in the stretch. Overrides
+            `hide_dq`. Default is False.
         gamma (float, optional): Gamma correction to apply to the image before the
             `colormap`. Values > 1 darken midtones; values < 1 brighten midtones. The
             default value is 1.

@@ -7,9 +7,9 @@
 --colormap
 --contrast
 --crop
---desnow
 --directory
 --down
+--dq-dir
 --extension
 --filter
 --footprint
@@ -19,9 +19,10 @@
 --gap-color
 --gap-size
 --help
+--hide-dq
 --histogram
 --hscale
---hst-dq
+--ignore-dq
 --invalid
 --limits
 --lines
