@@ -28,7 +28,8 @@ def slice_array(image_data, *, samples=None, lines=None, bands=None, valid=None,
             inclusive, of pixels to treat as invalid, e.g., [(0, 0)] to mask zero-valued
             pixels. None masks no additional values.
         crop (float, optional): Numeric value to crop from the border of the image (e.g.
-            0 to crop zero-valued rows and columns). None disables cropping.
+            0 to crop zero-valued rows and columns). Invalid pixels and pixels in `hmask`
+            also count as border. None disables cropping.
         hide_dq (bool, optional): True to keep the `imask` of `image_data`, so that its
             pixels (e.g., an instrument's data quality flags) are drawn in the invalid
             color; False to discard it, so those pixels are drawn normally. Either way,
@@ -41,14 +42,17 @@ def slice_array(image_data, *, samples=None, lines=None, bands=None, valid=None,
     Returns:
         ImageData: A shallow copy of `image_data`, of the same subclass, in which:
 
-        * `array` is the sliced array: band-averaged and 2-D if `bands` were specified;
-          otherwise, the number of dimensions in the original array is preserved, except
-          that a singleton band axis is collapsed, so a 3-D input with one band returns
-          2-D. NaNs are replaced by zero.
+        * `array` is the sliced array: band-averaged and 2-D if `bands` were specified,
+          each pixel averaging only the bands where it is neither invalid nor in `hmask`
+          (or, if there are none, the bands where it is valid); otherwise, the number of
+          dimensions in the original array is preserved, except that a singleton band
+          axis is collapsed, so a 3-D input with one band returns 2-D. NaNs are replaced
+          by zero.
         * `hmask` and `imask` have been sliced in the same way as `array` and then
           combined by logical "or" with the invalid-pixel mask, i.e., pixels outside the
           `valid` range, inside any of the `mask_ranges`, or NaN. Where an attribute was
-          None, it is replaced by a copy of the invalid-pixel mask. Either one is
+          None, it is replaced by a copy of the invalid-pixel mask. After a band coadd,
+          an input mask is set where it was set in every band averaged. Either one is
           still None if it was None and no pixels are invalid. If `hide_dq` is False, the
           input `imask` is treated as None, so `imask` holds only invalid pixels. If
           `ignore_dq` is True, both input masks are treated as None, so both hold only
@@ -102,23 +106,31 @@ def slice_array(image_data, *, samples=None, lines=None, bands=None, valid=None,
             array = array.copy()        # avoid mutating the caller's array
             array[nan_mask] = 0.
 
-    # Coadd the bands, excluding masked pixels. An existing mask is collapsed so a pixel
-    # stays masked only if it is masked in every band, matching the invalid-pixel mask.
+    # Coadd the bands. Each pixel averages its clean bands, those neither invalid nor in
+    # `hmask`; where no band is clean, it averages its valid bands instead. An existing
+    # mask stays set only where it is set in every band used for the pixel's value.
     if bands and array.ndim == 3:
-        masks[:] = [None if m is None else np.all(m, axis=0) for m in masks]
-        if mask is None:
+        hmask = masks[0]
+        if mask is None and hmask is None:
             array = np.mean(array, axis=0)
+            masks[:] = [None if m is None else np.all(m, axis=0) for m in masks]
         else:
-            weights = 1 - mask
-            sum1 = np.sum(array * weights, axis=0)
+            invalid = np.zeros(array.shape, dtype=bool) if mask is None else mask
+            used = ~invalid if hmask is None else ~(invalid | hmask)
+            used = np.where(np.any(used, axis=0), used, ~invalid)
+            weights = used.astype(int)
             sum0 = np.sum(weights, axis=0)
-            mask = sum0 == 0
-            sum0 = np.maximum(sum0, 1)
-            array = sum1 / sum0
+            array = np.sum(array * weights, axis=0) / np.maximum(sum0, 1)
+            if mask is not None:
+                mask = sum0 == 0
+            masks[:] = [None if m is None else np.all(m | ~used, axis=0) for m in masks]
 
-    # Apply crop if any
+    # Apply crop if any; invalid pixels and those in `hmask` count as border
     if crop is not None:
-        region = _crop_region(array, crop, mask=mask)
+        border = mask
+        if masks[0] is not None:
+            border = masks[0] if border is None else (border | masks[0])
+        region = _crop_region(array, crop, mask=border)
         if region is not None:
             _apply(lambda a: a[region])
             if mask is not None:

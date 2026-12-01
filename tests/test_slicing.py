@@ -269,3 +269,65 @@ def test_slice_array_ignore_dq_drops_both_input_masks(hide_dq: bool) -> None:
 
     np.testing.assert_array_equal(image_data.hmask, dq)
     np.testing.assert_array_equal(image_data.imask, dq)
+
+
+def test_slice_array_band_coadd_skips_hmask_pixels() -> None:
+    """A band coadd averages only each pixel's clean bands: a pixel flagged in one band
+    takes its value from the others and is no longer flagged; a pixel flagged in every
+    valid band averages those bands and stays flagged."""
+    arr = np.array([[[1., 2., 3., 4.]],
+                    [[9., 6., 7., 0.]],
+                    [[5., 4., 5., 8.]]])        # 3 bands, 1 line, 4 samples
+    hmask = np.array([[[False, True,  True,  False]],
+                      [[True,  False, True,  False]],
+                      [[False, False, True,  False]]])
+    image_data = ImageData(arr, True, None, hmask=hmask, imask=hmask.copy())
+
+    result = slice_array(image_data, bands=(0, 3), hide_dq=True)
+    np.testing.assert_allclose(result.array, [[3., 5., 5., 4.]])
+    np.testing.assert_array_equal(result.hmask, [[False, False, True, False]])
+    np.testing.assert_array_equal(result.imask, [[False, False, True, False]])
+
+    # With an invalid value too: sample 3's zero in band 1 is skipped; in sample 2 the
+    # flagged bands are averaged without the invalid one
+    arr[0, 0, 2] = 0.
+    result = slice_array(image_data, bands=(0, 3), mask_ranges=[(0., 0.)])
+    np.testing.assert_allclose(result.array, [[3., 5., 6., 6.]])
+    np.testing.assert_array_equal(result.hmask, [[False, False, True, False]])
+    assert result.imask is None
+
+    # With ignore_dq, every band is averaged
+    result = slice_array(image_data, bands=(0, 3), ignore_dq=True)
+    np.testing.assert_allclose(result.array, [[5., 4., 4., 4.]])
+    assert result.hmask is None
+
+
+def test_slice_array_band_coadd_all_invalid_with_hmask() -> None:
+    """A pixel invalid in every band is invalid after the coadd, even with an hmask."""
+    arr = np.array([[[0., 2.]], [[0., 4.]]])
+    hmask = np.array([[[True, False]], [[False, False]]])
+    result = slice_array(ImageData(arr, True, None, hmask=hmask), bands=(0, 2),
+                         mask_ranges=[(0., 0.)])
+    np.testing.assert_allclose(result.array, [[0., 3.]])
+    np.testing.assert_array_equal(result.hmask, [[True, False]])
+    np.testing.assert_array_equal(result.imask, [[True, False]])
+
+
+def test_slice_array_crop_treats_hmask_pixels_as_border() -> None:
+    """With --crop, rows and columns that hold only crop-valued or hmask pixels are
+    trimmed; with ignore_dq, the hmask pixels are kept."""
+    arr = np.zeros((5, 5))
+    arr[1:4, 1:3] = 1.0
+    arr[2, 4] = 7.0                             # a flagged pixel outside the region
+    hmask = np.zeros((5, 5), dtype=bool)
+    hmask[2, 4] = True
+    image_data = ImageData(arr, True, None, hmask=hmask)
+
+    result = slice_array(image_data, crop=0.0)
+    assert result.array.shape == (3, 2)
+    assert result.hmask is not None
+    assert not result.hmask.any()
+
+    result = slice_array(image_data, crop=0.0, ignore_dq=True)
+    assert result.array.shape == (3, 4)
+    assert result.hmask is None
