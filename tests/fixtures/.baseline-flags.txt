@@ -9,6 +9,7 @@
 --crop
 --directory
 --down
+--dq-dir
 --extension
 --filter
 --footprint
@@ -18,12 +19,15 @@
 --gap-color
 --gap-size
 --help
+--hide-dq
 --histogram
 --hscale
+--ignore-dq
 --invalid
 --limits
 --lines
 --logging
+--mask
 --mosaic
 --movie
 --object

@@ -41,8 +41,9 @@ The cascade only calls a method that exists (it guards each call with
 :func:`!detect_in_fits`.
 
 **Construction.** Every ``detect_*`` method builds and returns
-``cls(array, default_upward, default_tint)`` — the
-:class:`~picmaker.instruments.ImageData` constructor:
+``cls(array, default_upward, default_tint, hmask=None, imask=None)`` — the
+:class:`~picmaker.instruments.ImageData` constructor, in which the two masks are
+keyword-only:
 
 * ``array`` — the pixel array, 2-D ``(lines, samples)`` or 3-D
   ``(bands, lines, samples)``.
@@ -52,6 +53,13 @@ The cascade only calls a method that exists (it guards each call with
 * ``default_tint`` — the default tint color (an ``(R, G, B)`` tuple or
   ``None``), used when ``--tint`` is set and the user gave no explicit
   ``--colormap``.
+* ``hmask``, ``imask`` — ``None`` or boolean arrays with the same shape as
+  ``array``. Pixels set in ``hmask`` are excluded from the stretch; pixels set
+  in ``imask`` are drawn in the ``--invalid`` color, but only with ``--hide-dq``
+  (otherwise ``slice_array`` discards ``imask``). Most instruments omit
+  both, leaving them ``None``. HST FOC, WF/PC, and WFPC2 fill both from a
+  separate data quality file; HST ACS, COS, NICMOS, STIS, and WFC3 fill both
+  from the ``DQ`` extension that matches the selected ``SCI`` extension.
 
 **Optional overrides** — define these on the subclass only when the
 instrument needs behaviour the base class does not provide:
@@ -172,7 +180,8 @@ Writing the instrument module
 
               filter_name = vic.get('FILTER_NAME', '')
               default_tint = _FILTER_DICT.get(filter_name)
-              return MyMission_MyInst(vic.array[0], _DEFAULT_UPWARD, default_tint)
+              return MyMission_MyInst(vic.array[0], _DEFAULT_UPWARD,
+                                      default_tint)
 
    **FITS-based instrument** (e.g. HST, New Horizons MVIC) — use
    ``detect_in_fits`` and the FITS helpers:

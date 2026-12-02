@@ -67,7 +67,8 @@ class NH_MVIC(ImageData):
             return None
 
         filter_name = hdulist[0].header.get('FILTER', '')
-        return NH_MVIC(hdulist[0].data, _DEFAULT_UPWARD, _FILTER_TINTS.get(filter_name))
+        return NH_MVIC(hdulist[0].data,
+                       _DEFAULT_UPWARD, _FILTER_TINTS.get(filter_name))
 
 
 ##########################################################################################
