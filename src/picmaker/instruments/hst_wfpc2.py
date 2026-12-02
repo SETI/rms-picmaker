@@ -25,7 +25,7 @@ class HST_WFPC2(ImageData):
 
     @staticmethod
     def detect_in_fits(hdulist, filepath, obj=None, mosaic=False, retint=1.,
-                       dq_dir=None, ignore_dq=False, logger=None, **kwargs):
+                       dq_dir=None, logger=None, **kwargs):
         """Extract HST WFPC2 data from an open HDUList.
 
         Parameters:
@@ -44,8 +44,6 @@ class HST_WFPC2(ImageData):
                 "_q0f" or "_q0m" for a "_d0f" or "_d0m" file. If None, the directory of
                 this file is used. If the data quality file is found, every pixel with a
                 nonzero data quality value is set in both `hmask` and `imask`.
-            ignore_dq (bool, optional): True to skip reading the data quality file, so
-                `hmask` and `imask` are None.
             logger (Logger or PdsLogger, optional): Logger for reporting whether a data
                 quality file was used.
             **kwargs: Additional input options, ignored here.
@@ -82,9 +80,8 @@ class HST_WFPC2(ImageData):
         # detector number (1-4) of each plane; everything after that is shared.
         (array, detectors) = get_detector_cube(hdulist, filepath)
 
-        # Unless ignored, load the matching data quality mask, if the file is present
-        dq_mask = (None if ignore_dq else
-                   get_dq_mask(filepath, array.shape, dq_dir, logger))
+        # Load the matching data quality mask, if the file is present
+        dq_mask = get_dq_mask(filepath, array.shape, dq_dir, logger)
 
         # Favor `obj` over `mosaic`. The mask planes are selected exactly like the data.
         if obj is None and mosaic and array.shape[0] > 1:

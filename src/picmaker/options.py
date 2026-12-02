@@ -85,8 +85,9 @@ def get_parser():
              'mask is saved in a separate file from the image data. This is used by some '
              'older HST data files. Repeat to search several directories, in order; the '
              'first one holding the associated mask file is used. Default is to search '
-             'the directory containing the image file. If a data quality mask is found, '
-             'masked pixels are treated as invalid.')
+             'the directory containing the image file. Pixels flagged by a data quality '
+             'mask are excluded from the stretch unless --ignore-dq is given. They are '
+             'drawn normally unless --hide-dq is also specified.')
 
     _preprocessing = parser.add_argument_group('Pre-processing options')
     _preprocessing.add_argument(
@@ -146,8 +147,8 @@ def get_parser():
              'used to suppress noise spikes prior to determining the optimal scaling.')
     _stretch.add_argument(
         '--ignore-dq', action='store_true', default=None,
-        help='Ignore any data quality mask: flagged pixels are drawn normally and '
-             'included in the stretch. Overrides --hide-dq.')
+        help='Ignore any data quality mask. Flagged pixels are included in the stretch '
+             'and are drawn normally; --hide-dq is ignored.')
 
     _enhancement = parser.add_argument_group('Enhancement options')
     _enhancement.add_argument(
@@ -172,7 +173,7 @@ def get_parser():
         '--hide-dq', action='store_true', default=None,
         help='Use the --invalid color for pixels flagged by the image\'s data quality '
              'mask. Without this option, they are drawn normally, although they are '
-             'still excluded from the stretch.')
+             'excluded from the stretch.')
     _enhancement.add_argument(
         '-g', '--gamma', type=float,
         help='Gamma value to apply to the image. Values > 1 darken midtones; values < 1 '

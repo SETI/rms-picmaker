@@ -300,10 +300,9 @@ def test_dq_mask_loaded_from_same_directory_by_default() -> None:
     data = read_image_array(SCIENCE, obj=2)
     np.testing.assert_array_equal(data.hmask, _raw_dq_mask()[2])
 
-    # With ignore_dq, the data quality file is not read at all
+    # ignore_dq is applied when slicing, not reading, so the mask is still read
     data = read_image_array(SCIENCE, mosaic=True, ignore_dq=True)
-    assert data.hmask is None
-    assert data.imask is None
+    np.testing.assert_array_equal(data.hmask, _raw_dq_mask())
 
 
 def test_dq_file_itself_and_missing_dq_have_no_mask(tmp_path: Path) -> None:
@@ -428,6 +427,39 @@ def test_dq_dir_cli_option(tmp_path: Path) -> None:
     # --ignore-dq overrides --hide-dq
     assert _red_fraction('--hide-dq', '--ignore-dq') == 0.0
 
+
+
+def test_ignore_dq_in_versions_does_not_depend_on_line_order(tmp_path: Path) -> None:
+    """With ``--versions``, the image is read once, with the first line's options, and
+    reused for every line. ``--ignore-dq`` on one line must not drop the data quality
+    mask for the others: each output matches a separate run with the same options."""
+
+    def _render(name: str, *extra: str) -> dict[str, np.ndarray]:
+        """Run picmaker into its own directory; map each output's suffix to its pixels."""
+        outdir = tmp_path / name
+        outdir.mkdir()
+        options = vars(get_parser().parse_args([
+            str(SCIENCE), '--directory', str(outdir), '--extension', 'png',
+            '--dq-dir', str(DATA_DIR), '--hide-dq', '--invalid', 'red', *extra,
+        ]))
+        picmaker(**options)
+        outputs = {}
+        for path in outdir.glob('*.png'):
+            with Image.open(path) as img:
+                outputs[path.stem.rpartition('_')[2]] = np.asarray(img)
+        return outputs
+
+    fresh_default = _render('fresh_default', '--suffix', '_x')['x']
+    fresh_ignore = _render('fresh_ignore', '--suffix', '_x', '--ignore-dq')['x']
+    assert not np.array_equal(fresh_default, fresh_ignore)
+
+    for (order, lines) in [('ignore_first', ['--suffix _i --ignore-dq', '--suffix _d']),
+                           ('default_first', ['--suffix _d', '--suffix _i --ignore-dq'])]:
+        vfile = tmp_path / f'{order}.txt'
+        vfile.write_text('\n'.join(lines) + '\n')
+        outputs = _render(order, '--versions', str(vfile))
+        np.testing.assert_array_equal(outputs['d'], fresh_default, err_msg=order)
+        np.testing.assert_array_equal(outputs['i'], fresh_ignore, err_msg=order)
 
 @pytest.mark.parametrize(('name', 'dq_name'), [
     ('x_d0f.fits', 'x_q0f.fits'),

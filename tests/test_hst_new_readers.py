@@ -223,9 +223,9 @@ def test_foc_d0f_reads_its_q0f_mask(tmp_path: Path) -> None:
     data = read_image_array(FOC, dq_dir=str(dq_dir))
     np.testing.assert_array_equal(data.hmask, expected)
 
+    # ignore_dq is applied when slicing, not reading, so the mask is still read
     data = read_image_array(FOC, dq_dir=str(dq_dir), ignore_dq=True)
-    assert data.hmask is None
-    assert data.imask is None
+    np.testing.assert_array_equal(data.hmask, expected)
 
 
 @pytest.mark.parametrize('code', ['c0f', 'c1f', 'c0m'])
