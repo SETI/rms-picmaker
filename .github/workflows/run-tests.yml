@@ -58,8 +58,12 @@ jobs:
         # resolution path; the bare `pip-audit` form audits the active
         # environment (including the actions/setup-python `pip` build),
         # which adds noise unrelated to rms-picmaker's own dep graph.
+        # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9) is accepted: every pillow release,
+        # 13.0.0 included, is listed as affected and none is fixed. The defect is in
+        # ImageMath (integer divide and modulo trap on INT32_MIN and -1), which
+        # nothing here calls. Drop the ignore once pillow ships a fix.
         run: |
-          pip-audit .
+          pip-audit . --ignore-vuln CVE-2026-137940
 
   test:
     name: Test rms-picmaker (${{ matrix.os }}, ${{ matrix.python-version }})
